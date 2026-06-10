@@ -1,0 +1,1611 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Data Contract Generator</title>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --bg:#0f1117; --bg-surface:#181c27; --bg-card:#1e2333; --bg-input:#252a3a;
+  --border:#2e3450; --text:#e8eaf6; --text-muted:#7b84a8; --text-dim:#4a5280;
+  --accent:#4f6ef7; --accent-hover:#6b85ff; --accent-dim:#1a2560;
+  --success:#2ecc71; --success-dim:#0d3b20; --warning:#f39c12; --warning-dim:#3b2800;
+  --danger:#e74c3c; --danger-dim:#3b0d0d; --purple:#9b59b6; --purple-dim:#2d1640;
+  --teal:#1abc9c; --teal-dim:#0d3329;
+  --mono:'JetBrains Mono','Fira Code','Courier New',monospace;
+}
+body { font-family:-apple-system,BlinkMacSystemFont,'Inter','Segoe UI',sans-serif; background:var(--bg); color:var(--text); min-height:100vh; font-size:14px; line-height:1.6; }
+.topbar { background:var(--bg-surface); border-bottom:1px solid var(--border); padding:0 2rem; height:56px; display:flex; align-items:center; justify-content:space-between; position:sticky; top:0; z-index:100; }
+.topbar-brand { display:flex; align-items:center; gap:10px; font-weight:600; font-size:15px; }
+.topbar-brand .dot { width:8px; height:8px; border-radius:50%; background:var(--accent); }
+.badge { font-size:10px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; padding:2px 8px; border-radius:4px; background:var(--accent-dim); color:var(--accent); }
+.main { display:grid; grid-template-columns:380px 1fr; height:calc(100vh - 56px); }
+.sidebar { background:var(--bg-surface); border-right:1px solid var(--border); overflow-y:auto; display:flex; flex-direction:column; }
+.panel { flex:1; overflow-y:auto; display:flex; flex-direction:column; }
+.section { padding:1.25rem 1.5rem; border-bottom:1px solid var(--border); }
+.section-label { font-size:10px; font-weight:700; letter-spacing:.12em; text-transform:uppercase; color:var(--text-dim); margin-bottom:.75rem; display:flex; align-items:center; gap:6px; }
+.step-num { width:18px; height:18px; border-radius:50%; background:var(--accent-dim); color:var(--accent); font-size:10px; font-weight:700; display:flex; align-items:center; justify-content:center; flex-shrink:0; }
+.step-num.done { background:var(--success-dim); color:var(--success); }
+.upload-zone { border:1.5px dashed var(--border); border-radius:10px; padding:1.5rem; text-align:center; cursor:pointer; transition:border-color .15s,background .15s; }
+.upload-zone:hover,.upload-zone.drag-over { border-color:var(--accent); background:var(--accent-dim); }
+.upload-zone input[type="file"] { display:none; }
+.upload-icon { font-size:28px; color:var(--text-dim); margin-bottom:8px; }
+.upload-text { font-size:13px; color:var(--text-muted); }
+.upload-text strong { color:var(--text); display:block; margin-bottom:2px; }
+.file-loaded { display:flex; align-items:center; gap:10px; padding:10px 12px; background:var(--success-dim); border-radius:8px; border:1px solid rgba(46,204,113,.2); }
+.file-icon { font-size:20px; color:var(--success); }
+.file-info { flex:1; min-width:0; }
+.file-name { font-weight:600; font-size:13px; color:var(--success); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.file-meta { font-size:11px; color:var(--text-muted); }
+.btn-icon { background:none; border:none; cursor:pointer; color:var(--text-muted); font-size:16px; padding:2px; border-radius:4px; transition:color .15s; }
+.btn-icon:hover { color:var(--danger); }
+.form-row { margin-bottom:.75rem; }
+.form-label { font-size:11px; font-weight:600; color:var(--text-muted); margin-bottom:4px; display:block; letter-spacing:.04em; }
+input[type="text"],input[type="email"],input[type="password"],select,textarea { width:100%; background:var(--bg-input); border:1px solid var(--border); border-radius:7px; color:var(--text); font-size:13px; padding:8px 10px; outline:none; font-family:inherit; transition:border-color .15s; }
+input:focus,select:focus,textarea:focus { border-color:var(--accent); }
+select option { background:var(--bg-card); }
+textarea { resize:vertical; min-height:60px; }
+.form-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+.src-toggle { display:flex; gap:6px; margin-bottom:12px; }
+.src-btn { flex:1; padding:7px 10px; border-radius:7px; font-size:12px; font-weight:600; cursor:pointer; border:1px solid var(--border); background:var(--bg-input); color:var(--text-muted); transition:all .15s; text-align:center; }
+.src-btn.active { background:var(--accent-dim); border-color:var(--accent); color:var(--accent); }
+.db-connect-loaded { display:flex; align-items:center; gap:10px; padding:10px 12px; background:var(--success-dim); border-radius:8px; border:1px solid rgba(46,204,113,.2); margin-top:8px; }
+.db-cascades { display:flex; flex-direction:column; gap:8px; margin-top:8px; }
+.db-cascade-row { display:grid; grid-template-columns:1fr 28px; gap:6px; align-items:end; }
+.db-cascade-row select { flex:1; }
+.db-refresh-btn { width:28px; height:34px; border-radius:6px; border:1px solid var(--border); background:var(--bg-input); color:var(--text-muted); cursor:pointer; font-size:14px; display:flex; align-items:center; justify-content:center; transition:all .15s; }
+.db-refresh-btn:hover { border-color:var(--accent); color:var(--accent); }
+.db-refresh-btn:disabled { opacity:.4; cursor:not-allowed; }
+.db-status { font-size:11px; margin-top:4px; display:flex; align-items:center; gap:5px; }
+.db-status.ok { color:var(--success); }
+.db-status.err { color:var(--danger); }
+.db-status.loading { color:var(--text-muted); }
+.columns-list { max-height:200px; overflow-y:auto; border:1px solid var(--border); border-radius:8px; background:var(--bg-card); }
+.col-item { display:flex; align-items:center; gap:8px; padding:7px 10px; cursor:pointer; transition:background .1s; border-bottom:1px solid var(--border); }
+.col-item:last-child { border-bottom:none; }
+.col-item:hover { background:var(--bg-input); }
+.col-item.selected { background:var(--accent-dim); }
+.col-item input[type="checkbox"] { width:14px; height:14px; accent-color:var(--accent); flex-shrink:0; }
+.col-name { font-weight:500; font-size:13px; flex:1; }
+.col-type { font-size:10px; color:var(--text-muted); font-family:var(--mono); padding:1px 5px; background:var(--bg-input); border-radius:3px; }
+.btn { display:inline-flex; align-items:center; justify-content:center; gap:6px; padding:8px 14px; border-radius:8px; font-size:13px; font-weight:600; cursor:pointer; border:none; transition:all .15s; font-family:inherit; white-space:nowrap; }
+.btn:disabled { opacity:.45; cursor:not-allowed; }
+.btn-primary { background:var(--accent); color:#fff; }
+.btn-primary:hover:not(:disabled) { background:var(--accent-hover); }
+.btn-secondary { background:var(--bg-input); color:var(--text); border:1px solid var(--border); }
+.btn-secondary:hover:not(:disabled) { border-color:var(--accent); color:var(--accent); }
+.btn-ghost { background:none; color:var(--text-muted); border:1px solid var(--border); }
+.btn-ghost:hover:not(:disabled) { background:var(--bg-input); color:var(--text); }
+.btn-success { background:var(--success); color:#fff; }
+.btn-success:hover:not(:disabled) { filter:brightness(1.1); }
+.btn-teal { background:var(--teal); color:#fff; }
+.btn-teal:hover:not(:disabled) { filter:brightness(1.1); }
+.btn-full { width:100%; }
+.key-input-row { display:flex; gap:6px; }
+.key-input-row input { flex:1; }
+.key-status { font-size:11px; margin-top:4px; display:flex; align-items:center; gap:4px; }
+.key-status.ok { color:var(--success); }
+.key-status.err { color:var(--danger); }
+.panel-tabs { display:flex; border-bottom:1px solid var(--border); background:var(--bg-surface); padding:0 1.5rem; position:sticky; top:0; z-index:10; overflow-x:auto; }
+.tab { padding:14px 14px 12px; font-size:12px; font-weight:500; color:var(--text-muted); cursor:pointer; border-bottom:2px solid transparent; transition:all .15s; white-space:nowrap; }
+.tab.active { color:var(--text); border-bottom-color:var(--accent); }
+.tab:hover:not(.active) { color:var(--text); }
+.tab-content { display:none; flex:1; overflow-y:auto; flex-direction:column; }
+.tab-content.active { display:flex; }
+.output-area { flex:1; padding:1.5rem; display:flex; flex-direction:column; gap:1rem; }
+.contract-preview { flex:1; background:var(--bg-card); border:1px solid var(--border); border-radius:10px; overflow:hidden; display:flex; flex-direction:column; }
+.preview-header { padding:10px 14px; border-bottom:1px solid var(--border); display:flex; align-items:center; justify-content:space-between; background:var(--bg-surface); flex-shrink:0; }
+.preview-header-left { display:flex; align-items:center; gap:8px; font-size:12px; color:var(--text-muted); }
+.dot-red { background:#e74c3c; width:8px; height:8px; border-radius:50%; display:inline-block; }
+.dot-yellow { background:#f39c12; width:8px; height:8px; border-radius:50%; display:inline-block; }
+.dot-green { background:#2ecc71; width:8px; height:8px; border-radius:50%; display:inline-block; }
+.preview-code { flex:1; overflow-y:auto; padding:1rem 1.25rem; font-family:var(--mono); font-size:12.5px; line-height:1.7; color:var(--text); white-space:pre-wrap; word-break:break-word; }
+.yaml-key { color:#7dc4e4; } .yaml-string { color:#a6da95; } .yaml-number { color:#ee99a0; } .yaml-comment { color:var(--text-dim); font-style:italic; } .yaml-bool { color:#f5a97f; }
+.ai-section { padding:1.5rem; display:flex; flex-direction:column; gap:1rem; }
+.ai-header { display:flex; align-items:center; gap:10px; padding:12px 16px; background:var(--purple-dim); border:1px solid rgba(155,89,182,.25); border-radius:10px; }
+.ai-header.teal { background:var(--teal-dim); border-color:rgba(26,188,156,.25); }
+.ai-header .ai-icon { font-size:20px; color:var(--purple); }
+.ai-header.teal .ai-icon { color:var(--teal); }
+.ai-header-text h3 { font-size:14px; font-weight:600; }
+.ai-header-text p { font-size:12px; color:var(--text-muted); }
+.col-chips { display:flex; flex-wrap:wrap; gap:6px; min-height:36px; padding:8px; background:var(--bg-card); border:1px solid var(--border); border-radius:8px; }
+.chip { display:inline-flex; align-items:center; gap:4px; padding:3px 8px; background:var(--accent-dim); border:1px solid rgba(79,110,247,.3); color:var(--accent); border-radius:4px; font-size:12px; font-weight:500; cursor:pointer; transition:all .12s; }
+.chip:hover { background:var(--danger-dim); border-color:rgba(231,76,60,.3); color:var(--danger); }
+.chip-x { font-size:11px; opacity:.7; }
+.col-selector-dropdown { display:flex; gap:6px; }
+.col-selector-dropdown select { flex:1; }
+.prompt-box { background:var(--bg-card); border:1px solid var(--border); border-radius:10px; }
+.prompt-box textarea { border:none; border-radius:0; background:transparent; font-size:13px; padding:12px 14px; min-height:80px; border-bottom:1px solid var(--border); }
+.prompt-actions { padding:8px 10px; display:flex; align-items:center; justify-content:space-between; }
+.prompt-hint { font-size:11px; color:var(--text-dim); }
+.tests-output { display:flex; flex-direction:column; gap:8px; }
+.test-card { background:var(--bg-card); border:1px solid var(--border); border-radius:8px; overflow:hidden; }
+.test-card-header { padding:10px 12px; display:flex; align-items:center; gap:8px; border-bottom:1px solid var(--border); }
+.test-num { width:22px; height:22px; border-radius:50%; background:var(--accent-dim); color:var(--accent); font-size:11px; font-weight:700; display:flex; align-items:center; justify-content:center; flex-shrink:0; }
+.test-name { font-weight:600; font-size:13px; flex:1; }
+.test-severity { font-size:10px; padding:2px 6px; border-radius:3px; font-weight:700; letter-spacing:.06em; }
+.sev-error { background:var(--danger-dim); color:var(--danger); }
+.sev-warn { background:var(--warning-dim); color:var(--warning); }
+.test-card-body { padding:10px 12px; }
+.test-desc { font-size:12px; color:var(--text-muted); margin-bottom:8px; }
+.test-code { font-family:var(--mono); font-size:11.5px; background:var(--bg-surface); border:1px solid var(--border); border-radius:6px; padding:8px 10px; color:#a6da95; white-space:pre-wrap; word-break:break-word; }
+.add-test-btn { font-size:11px; padding:4px 8px; border-radius:4px; background:var(--success-dim); color:var(--success); border:1px solid rgba(46,204,113,.2); cursor:pointer; font-family:inherit; font-weight:600; transition:filter .12s; }
+.add-test-btn:hover { filter:brightness(1.2); }
+.spinner { width:18px; height:18px; border:2px solid rgba(79,110,247,.3); border-top-color:var(--accent); border-radius:50%; animation:spin .7s linear infinite; flex-shrink:0; }
+@keyframes spin { to { transform:rotate(360deg); } }
+.loading-row { display:flex; align-items:center; gap:10px; padding:1rem; color:var(--text-muted); font-size:13px; }
+.empty-state { padding:2rem; text-align:center; color:var(--text-dim); }
+.empty-state .empty-icon { font-size:32px; margin-bottom:8px; }
+.empty-state p { font-size:13px; }
+.data-preview { overflow-x:auto; border:1px solid var(--border); border-radius:8px; }
+table.data-table { width:100%; border-collapse:collapse; font-size:12px; }
+.data-table th { background:var(--bg-surface); padding:8px 12px; text-align:left; font-weight:600; color:var(--text-muted); border-bottom:1px solid var(--border); white-space:nowrap; }
+.data-table td { padding:7px 12px; border-bottom:1px solid var(--border); color:var(--text); max-width:160px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.data-table tr:last-child td { border-bottom:none; }
+.data-table tr:hover td { background:var(--bg-input); }
+.select-all-row { display:flex; justify-content:flex-end; gap:6px; margin-bottom:6px; }
+.text-muted { color:var(--text-muted); } .text-xs { font-size:11px; }
+.contract-actions { display:flex; gap:8px; flex-wrap:wrap; }
+/* SLA section */
+.sla-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+/* Diff tab */
+.diff-section { padding:1.5rem; display:flex; flex-direction:column; gap:1rem; }
+.diff-upload-row { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+.diff-upload-box { border:1.5px dashed var(--border); border-radius:8px; padding:1rem; text-align:center; cursor:pointer; transition:all .15s; }
+.diff-upload-box:hover { border-color:var(--accent); background:var(--accent-dim); }
+.diff-upload-box input { display:none; }
+.diff-upload-box .du-icon { font-size:22px; color:var(--text-dim); margin-bottom:6px; }
+.diff-upload-box .du-label { font-size:12px; color:var(--text-muted); }
+.diff-upload-box .du-label strong { color:var(--text); display:block; }
+.diff-loaded { background:var(--success-dim); border:1px solid rgba(46,204,113,.2); border-radius:8px; padding:8px 10px; font-size:12px; color:var(--success); font-weight:500; }
+.diff-result { display:flex; flex-direction:column; gap:6px; }
+.diff-row { display:flex; align-items:flex-start; gap:10px; padding:10px 12px; border-radius:8px; font-size:12px; border:1px solid var(--border); }
+.diff-row.added { background:var(--success-dim); border-color:rgba(46,204,113,.25); }
+.diff-row.removed { background:var(--danger-dim); border-color:rgba(231,76,60,.25); }
+.diff-row.changed { background:var(--warning-dim); border-color:rgba(243,156,18,.25); }
+.diff-row.unchanged { background:var(--bg-card); }
+.diff-badge { font-size:10px; font-weight:700; letter-spacing:.06em; padding:2px 6px; border-radius:3px; flex-shrink:0; margin-top:1px; }
+.diff-badge.added { background:var(--success); color:#fff; }
+.diff-badge.removed { background:var(--danger); color:#fff; }
+.diff-badge.changed { background:var(--warning); color:#fff; }
+.diff-badge.unchanged { background:var(--text-dim); color:#fff; }
+.diff-col-name { font-weight:600; min-width:120px; }
+.diff-detail { color:var(--text-muted); flex:1; }
+/* DQX export tab */
+.dqx-section { padding:1.5rem; display:flex; flex-direction:column; gap:1rem; }
+.dqx-preview { flex:1; background:var(--bg-card); border:1px solid var(--border); border-radius:10px; overflow:hidden; display:flex; flex-direction:column; min-height:300px; }
+.dqx-code { flex:1; overflow-y:auto; padding:1rem 1.25rem; font-family:var(--mono); font-size:12px; line-height:1.7; color:#cdd6f4; white-space:pre-wrap; word-break:break-word; }
+.py-kw { color:#cba6f7; } .py-fn { color:#89b4fa; } .py-str { color:#a6e3a1; } .py-comment { color:#6c7086; font-style:italic; } .py-num { color:#fab387; }
+/* IntelliSense */
+.is-wrap { position:relative; }
+.is-dropdown {
+  position:fixed;
+  background:var(--bg-card); border:1px solid var(--border);
+  border-radius:8px; z-index:9000;
+  box-shadow:0 8px 32px rgba(0,0,0,.6);
+  max-height:280px; overflow-y:auto; display:none;
+  min-width:320px;
+}
+.is-dropdown.open { display:block; }
+.is-group-label {
+  font-size:9px; font-weight:700; letter-spacing:.1em; text-transform:uppercase;
+  color:var(--text-dim); padding:7px 12px 3px; background:var(--bg-surface);
+  border-bottom:1px solid var(--border);
+}
+.is-item {
+  display:flex; align-items:center; gap:10px;
+  padding:8px 12px; cursor:pointer; transition:background .1s;
+  border-bottom:1px solid var(--border);
+}
+.is-item:last-child { border-bottom:none; }
+.is-item:hover, .is-item.focused { background:var(--accent-dim); }
+.is-item-icon { font-size:14px; flex-shrink:0; width:20px; text-align:center; }
+.is-item-body { flex:1; min-width:0; }
+.is-item-label { font-size:13px; font-weight:500; color:var(--text); }
+.is-item-label mark { background:none; color:var(--accent); font-weight:700; }
+.is-item-desc { font-size:11px; color:var(--text-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.is-item-badge { font-size:9px; font-weight:700; padding:2px 5px; border-radius:3px; letter-spacing:.05em; flex-shrink:0; }
+.is-badge-col { background:var(--accent-dim); color:var(--accent); }
+.is-badge-fn { background:var(--teal-dim); color:var(--teal); }
+.is-badge-tpl { background:var(--purple-dim); color:var(--purple); }
+.is-badge-ai { background:var(--warning-dim); color:var(--warning); }
+.is-loading { display:flex; align-items:center; gap:8px; padding:10px 12px; font-size:12px; color:var(--text-muted); }
+.is-loading .spinner { width:14px; height:14px; }
+/* Toast */
+.toast { position:fixed; bottom:20px; right:20px; padding:10px 16px; border-radius:8px; font-size:13px; font-weight:500; z-index:9999; opacity:0; transition:opacity .2s; pointer-events:none; }
+.toast.show { opacity:1; }
+.toast.success { background:var(--success); color:#fff; }
+.toast.error { background:var(--danger); color:#fff; }
+.toast.warning { background:var(--warning); color:#fff; }
+/* Drift section */
+.drift-header { display:flex; align-items:center; gap:10px; padding:12px 16px; background:var(--warning-dim); border:1px solid rgba(243,156,18,.25); border-radius:10px; }
+.drift-header .drift-icon { font-size:20px; color:var(--warning); }
+::-webkit-scrollbar { width:6px; height:6px; }
+::-webkit-scrollbar-track { background:transparent; }
+::-webkit-scrollbar-thumb { background:var(--border); border-radius:3px; }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="topbar-brand">
+    <div class="dot"></div>
+    Data Contract Generator
+    <span class="badge">ODCS</span>
+  </div>
+  <div style="display:flex;align-items:center;gap:8px;">
+    <span id="ai-status-dot" style="width:8px;height:8px;border-radius:50%;background:var(--text-dim);display:inline-block;"></span>
+    <span id="ai-status-label" style="font-size:12px;color:var(--text-muted);">Workforce AI disconnected</span>
+  </div>
+</div>
+
+<div class="main">
+  <!-- SIDEBAR -->
+  <div class="sidebar">
+
+    <div class="section">
+      <div class="section-label"><span class="step-num" id="step1-num">1</span>Data source</div>
+
+      <!-- Toggle -->
+      <div class="src-toggle">
+        <div class="src-btn active" id="src-btn-excel" onclick="switchSource('excel')">📗 Excel / CSV</div>
+        <div class="src-btn" id="src-btn-databricks" onclick="switchSource('databricks')">🔷 Databricks Table</div>
+      </div>
+
+      <!-- Excel upload -->
+      <div id="src-excel">
+        <div id="upload-zone" class="upload-zone" onclick="document.getElementById('file-input').click()">
+          <input type="file" id="file-input" accept=".xlsx,.xls,.csv" />
+          <div class="upload-icon">⬆</div>
+          <div class="upload-text"><strong>Click to upload</strong>.xlsx, .xls, or .csv</div>
+        </div>
+        <div id="file-loaded" style="display:none;margin-top:8px;"></div>
+        <div id="sheet-select-row" style="display:none;margin-top:8px;">
+          <label class="form-label">Sheet</label>
+          <select id="sheet-select"></select>
+        </div>
+      </div>
+
+      <!-- Databricks connect -->
+      <div id="src-databricks" style="display:none;">
+        <div class="form-row">
+          <label class="form-label">Workspace</label>
+          <select id="db-workspace-select" onchange="onWorkspaceSelect()">
+            <option value="custom">Custom...</option>
+            <option value="preset" selected>adb-843129760434072 (default)</option>
+          </select>
+        </div>
+        <div id="db-custom-fields" style="display:none;">
+          <div class="form-row">
+            <label class="form-label">Server hostname</label>
+            <input type="text" id="db-host-custom" placeholder="https://adb-xxxxxxxxx.azuredatabricks.net" />
+          </div>
+          <div class="form-row">
+            <label class="form-label">HTTP path</label>
+            <input type="text" id="db-http-path-custom" placeholder="/sql/1.0/warehouses/xxxxxxxxx" />
+          </div>
+        </div>
+        <div id="db-preset-fields">
+          <input type="hidden" id="db-host-preset" value="https://adb-843129760434072.12.azuredatabricks.net" />
+          <input type="hidden" id="db-http-path-preset" value="/sql/1.0/warehouses/5888a6ffca988cd9" />
+          <div style="font-size:11px;color:var(--text-muted);background:var(--bg-input);border:1px solid var(--border);border-radius:7px;padding:8px 10px;margin-bottom:8px;">
+            <div>🖥 <strong style="color:var(--text);">adb-843129760434072.12.azuredatabricks.net</strong></div>
+            <div style="margin-top:3px;">⚡ /sql/1.0/warehouses/5888a6ffca988cd9</div>
+          </div>
+        </div>
+        <div class="form-row">
+          <label class="form-label">Databricks PAT</label>
+          <div class="key-input-row">
+            <input type="password" id="db-pat" placeholder="dapi••••••••••••••••" autocomplete="off" />
+            <button class="btn btn-secondary" onclick="toggleDBPat()" title="Show/hide">👁</button>
+          </div>
+          <span class="text-xs" style="color:var(--text-dim);margin-top:3px;display:block;">Settings → Developer → Access tokens</span>
+        </div>
+        <button class="btn btn-primary btn-full" onclick="dbConnect()" id="db-connect-btn">🔷 Connect &amp; browse</button>
+        <div id="db-status" class="db-status" style="margin-top:6px;"></div>
+
+        <!-- Cascade dropdowns — shown after connect -->
+        <div id="db-cascades" class="db-cascades" style="display:none;">
+          <div>
+            <label class="form-label">Catalog</label>
+            <div class="db-cascade-row">
+              <select id="db-catalog" onchange="dbLoadSchemas()"><option value="">Select catalog...</option></select>
+              <button class="db-refresh-btn" onclick="dbLoadCatalogs()" title="Refresh">↺</button>
+            </div>
+          </div>
+          <div>
+            <label class="form-label">Schema</label>
+            <div class="db-cascade-row">
+              <select id="db-schema" onchange="dbLoadTables()" disabled><option value="">Select schema...</option></select>
+              <button class="db-refresh-btn" onclick="dbLoadSchemas()" title="Refresh">↺</button>
+            </div>
+          </div>
+          <div>
+            <label class="form-label">Table</label>
+            <div class="db-cascade-row">
+              <select id="db-table" onchange="dbLoadTableSchema()" disabled><option value="">Select table...</option></select>
+              <button class="db-refresh-btn" onclick="dbLoadTables()" title="Refresh">↺</button>
+            </div>
+          </div>
+        </div>
+        <div id="db-table-loaded" style="display:none;margin-top:8px;"></div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-label"><span class="step-num" id="step2-num">2</span>Contract metadata</div>
+      <div class="form-row"><label class="form-label">Dataset name</label><input type="text" id="meta-name" placeholder="e.g. orders" /></div>
+      <div class="form-row"><label class="form-label">Description</label><textarea id="meta-desc" rows="2" placeholder="What does this dataset contain?"></textarea></div>
+      <div class="form-grid">
+        <div class="form-row"><label class="form-label">Version</label><input type="text" id="meta-version" value="1.0.0" /></div>
+        <div class="form-row"><label class="form-label">Status</label>
+          <select id="meta-status"><option value="active">active</option><option value="draft">draft</option><option value="deprecated">deprecated</option><option value="retired">retired</option></select>
+        </div>
+      </div>
+      <div class="form-row"><label class="form-label">Owner (email)</label><input type="email" id="meta-owner" placeholder="team@company.com" /></div>
+      <div class="form-row"><label class="form-label">Domain</label><input type="text" id="meta-domain" placeholder="e.g. sales, finance, logistics" /></div>
+    </div>
+
+    <div class="section">
+      <div class="section-label"><span class="step-num" id="step2b-num">3</span>SLA &amp; freshness</div>
+      <div class="sla-grid">
+        <div class="form-row"><label class="form-label">Update frequency</label>
+          <select id="sla-frequency"><option value="hourly">hourly</option><option value="daily" selected>daily</option><option value="weekly">weekly</option><option value="monthly">monthly</option><option value="realtime">real-time</option></select>
+        </div>
+        <div class="form-row"><label class="form-label">Freshness SLA</label>
+          <select id="sla-freshness"><option value="PT1H">1 hour</option><option value="PT6H">6 hours</option><option value="P1D" selected>24 hours</option><option value="P3D">3 days</option><option value="P7D">7 days</option></select>
+        </div>
+      </div>
+      <div class="sla-grid">
+        <div class="form-row"><label class="form-label">Latency target</label><input type="text" id="sla-latency" value="&lt; 500ms" placeholder="e.g. &lt; 500ms" /></div>
+        <div class="form-row"><label class="form-label">Availability</label><input type="text" id="sla-availability" value="99.9%" placeholder="e.g. 99.9%" /></div>
+      </div>
+      <div class="form-row"><label class="form-label">Retention period</label>
+        <select id="sla-retention"><option value="P30D">30 days</option><option value="P90D">90 days</option><option value="P1Y" selected>1 year</option><option value="P3Y">3 years</option><option value="P7Y">7 years</option></select>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-label"><span class="step-num" id="step3-num">4</span>Select columns</div>
+      <div id="columns-empty" class="empty-state" style="padding:1rem;"><p>Upload a file to see columns</p></div>
+      <div id="columns-loaded" style="display:none;">
+        <div class="select-all-row">
+          <button class="btn btn-ghost" style="font-size:11px;padding:3px 8px;" onclick="selectAllCols(true)">All</button>
+          <button class="btn btn-ghost" style="font-size:11px;padding:3px 8px;" onclick="selectAllCols(false)">None</button>
+        </div>
+        <div class="columns-list" id="columns-list"></div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-label"><span class="step-num" id="step4-num">5</span>Workforce AI</div>
+      <div class="form-row">
+        <label class="form-label">Bearer token (PAT)</label>
+        <div class="key-input-row">
+          <input type="password" id="ai-key" placeholder="••••••••••••••••" autocomplete="off" />
+          <button class="btn btn-secondary" onclick="toggleKeyVisibility()" title="Show/hide">👁</button>
+        </div>
+      </div>
+      <div class="form-row"><label class="form-label">API endpoint</label><input type="text" id="ai-endpoint" value="https://api.eu.ai.access-evo.com/prod/litellm/workforce/v1/chat/completions" /></div>
+      <div class="form-row"><label class="form-label">Model</label><input type="text" id="ai-model" value="gpt-4o" /></div>
+      <div id="key-status" class="key-status" style="margin-top:2px;"></div>
+      <button class="btn btn-secondary btn-full" style="margin-top:8px;" onclick="testAIConnection()">Test connection</button>
+    </div>
+
+    <div class="section" style="border:none;">
+      <button class="btn btn-primary btn-full" onclick="generateContract()">⚡ Generate contract</button>
+    </div>
+
+  </div>
+
+  <!-- MAIN PANEL -->
+  <div class="panel">
+    <div class="panel-tabs">
+      <div class="tab active" onclick="switchTab('contract')">Contract YAML</div>
+      <div class="tab" onclick="switchTab('preview')">Data preview</div>
+      <div class="tab" onclick="switchTab('ai-tests')">AI tests</div>
+      <div class="tab" onclick="switchTab('custom-tests')">Custom tests</div>
+      <div class="tab" onclick="switchTab('dqx-export')">DQX export</div>
+      <div class="tab" onclick="switchTab('diff')">Version diff</div>
+      <div class="tab" onclick="switchTab('drift')">Schema drift</div>
+    </div>
+
+    <!-- CONTRACT YAML -->
+    <div class="tab-content active" id="tab-contract">
+      <div class="output-area">
+        <div id="contract-empty" class="empty-state"><div class="empty-icon">📄</div><p>Fill in the metadata and click "Generate contract".</p></div>
+        <div id="contract-output" style="display:none;flex:1;flex-direction:column;gap:1rem;">
+          <div class="contract-actions">
+            <button class="btn btn-secondary" onclick="copyContract()">📋 Copy YAML</button>
+            <button class="btn btn-success" onclick="downloadContract()">⬇ Download .yaml</button>
+            <button class="btn btn-teal" onclick="switchTab('dqx-export');generateDQX()">🐍 Export DQX</button>
+          </div>
+          <div class="contract-preview">
+            <div class="preview-header">
+              <div class="preview-header-left">
+                <span class="dot-red"></span><span class="dot-yellow"></span><span class="dot-green"></span>
+                <span id="contract-filename" style="margin-left:6px;">contract.yaml</span>
+              </div>
+              <span style="font-size:11px;color:var(--text-dim);">Open Data Contract Standard v3.0</span>
+            </div>
+            <div class="preview-code" id="contract-code"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- DATA PREVIEW -->
+    <div class="tab-content" id="tab-preview">
+      <div class="output-area">
+        <div id="preview-empty" class="empty-state"><div class="empty-icon">📊</div><p>Upload a file to preview its data here.</p></div>
+        <div id="preview-output" style="display:none;">
+          <p class="text-muted text-xs" style="margin-bottom:8px;">Showing first 50 rows</p>
+          <div class="data-preview" id="data-table-container"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- AI TESTS -->
+    <div class="tab-content" id="tab-ai-tests">
+      <div class="ai-section">
+        <div class="ai-header">
+          <span class="ai-icon">🤖</span>
+          <div class="ai-header-text"><h3>Top 10 tests — AI generated</h3><p>Select columns, then let Workforce AI suggest the best DQX checks</p></div>
+        </div>
+        <div>
+          <label class="form-label">Columns to analyse</label>
+          <div class="col-chips" id="ai-selected-chips"><span style="color:var(--text-dim);font-size:12px;align-self:center;">Upload a file first</span></div>
+          <div class="col-selector-dropdown" style="margin-top:6px;">
+            <select id="ai-col-dropdown" disabled><option value="">Add a column...</option></select>
+            <button class="btn btn-secondary" onclick="addAICol()">Add</button>
+            <button class="btn btn-ghost" onclick="addAllAICols()">All</button>
+          </div>
+        </div>
+        <button class="btn btn-primary btn-full" onclick="generateAITests()" id="gen-ai-btn">🤖 Generate top 10 tests</button>
+        <div id="ai-tests-loading" style="display:none;"><div class="loading-row"><div class="spinner"></div>Workforce AI is analysing your schema...</div></div>
+        <div id="ai-tests-output" class="tests-output"></div>
+      </div>
+    </div>
+
+    <!-- CUSTOM TESTS -->
+    <div class="tab-content" id="tab-custom-tests">
+      <div class="ai-section">
+        <div class="ai-header">
+          <span class="ai-icon">✍️</span>
+          <div class="ai-header-text"><h3>Custom test builder</h3><p>Describe the test in plain English — AI writes the DQX check</p></div>
+        </div>
+        <div>
+          <label class="form-label">Describe your test</label>
+          <div class="prompt-box">
+            <div class="is-wrap">
+              <textarea id="custom-prompt" placeholder="e.g. Check that order_id is never null and always unique&#10;e.g. Ensure amount is between 0 and 1,000,000&#10;e.g. Verify email matches a valid format" oninput="onPromptInput()" onkeydown="onPromptKeydown(event)" autocomplete="off" spellcheck="false"></textarea>
+              <div class="is-dropdown" id="is-dropdown"></div>
+            </div>
+            <div class="prompt-actions">
+              <span class="prompt-hint">Start typing — suggestions appear automatically</span>
+              <button class="btn btn-primary" onclick="generateCustomTest()">Generate ↗</button>
+            </div>
+          </div>
+        </div>
+        <div id="custom-test-loading" style="display:none;"><div class="loading-row"><div class="spinner"></div>Writing your DQX test...</div></div>
+        <div id="custom-tests-output" class="tests-output"></div>
+      </div>
+    </div>
+
+    <!-- DQX PYTHON EXPORT -->
+    <div class="tab-content" id="tab-dqx-export">
+      <div class="dqx-section">
+        <div class="ai-header teal">
+          <span class="ai-icon" style="color:var(--teal);">🐍</span>
+          <div class="ai-header-text"><h3>DQX Python export</h3><p>Ready-to-paste Databricks notebook code with all your tests</p></div>
+        </div>
+        <div id="dqx-empty" class="empty-state"><div class="empty-icon">🐍</div><p>Generate a contract and add some tests first, then come back here.</p></div>
+        <div id="dqx-output" style="display:none;flex-direction:column;gap:1rem;">
+          <div class="contract-actions">
+            <button class="btn btn-secondary" onclick="copyDQX()">📋 Copy Python</button>
+            <button class="btn btn-teal" onclick="downloadDQX()">⬇ Download .py</button>
+          </div>
+          <div class="contract-preview">
+            <div class="preview-header">
+              <div class="preview-header-left">
+                <span class="dot-red"></span><span class="dot-yellow"></span><span class="dot-green"></span>
+                <span id="dqx-filename" style="margin-left:6px;">dqx_checks.py</span>
+              </div>
+              <span style="font-size:11px;color:var(--text-dim);">Databricks / DQX ready</span>
+            </div>
+            <div class="dqx-code" id="dqx-code"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- VERSION DIFF -->
+    <div class="tab-content" id="tab-diff">
+      <div class="diff-section">
+        <div class="ai-header" style="background:var(--accent-dim);border-color:rgba(79,110,247,.25);">
+          <span class="ai-icon" style="color:var(--accent);">🔀</span>
+          <div class="ai-header-text"><h3>Version diff</h3><p>Upload two contract .yaml files to see what changed</p></div>
+        </div>
+        <div class="diff-upload-row">
+          <div>
+            <label class="form-label">Version A (old)</label>
+            <div class="diff-upload-box" onclick="document.getElementById('diff-file-a').click()">
+              <input type="file" id="diff-file-a" accept=".yaml,.yml" onchange="loadDiffFile('a',this)" />
+              <div class="du-icon">📄</div>
+              <div class="du-label"><strong>Upload contract A</strong>.yaml file</div>
+            </div>
+            <div id="diff-loaded-a" style="display:none;margin-top:6px;"></div>
+          </div>
+          <div>
+            <label class="form-label">Version B (new)</label>
+            <div class="diff-upload-box" onclick="document.getElementById('diff-file-b').click()">
+              <input type="file" id="diff-file-b" accept=".yaml,.yml" onchange="loadDiffFile('b',this)" />
+              <div class="du-icon">📄</div>
+              <div class="du-label"><strong>Upload contract B</strong>.yaml file</div>
+            </div>
+            <div id="diff-loaded-b" style="display:none;margin-top:6px;"></div>
+          </div>
+        </div>
+        <button class="btn btn-primary btn-full" onclick="runDiff()">🔀 Compare versions</button>
+        <div id="diff-empty" class="empty-state"><p>Upload two contract YAML files above to compare them.</p></div>
+        <div id="diff-result" class="diff-result" style="display:none;"></div>
+      </div>
+    </div>
+
+    <!-- SCHEMA DRIFT -->
+    <div class="tab-content" id="tab-drift">
+      <div class="diff-section">
+        <div class="drift-header">
+          <span class="drift-icon">⚠️</span>
+          <div class="ai-header-text"><h3>Schema drift detection</h3><p>Upload a new Excel file to compare its schema against the current contract</p></div>
+        </div>
+        <div>
+          <label class="form-label">New version of the dataset (.xlsx / .csv)</label>
+          <div class="diff-upload-box" onclick="document.getElementById('drift-file').click()" style="max-width:360px;">
+            <input type="file" id="drift-file" accept=".xlsx,.xls,.csv" onchange="loadDriftFile(this)" />
+            <div class="du-icon">📊</div>
+            <div class="du-label"><strong>Upload new file</strong>to compare schema</div>
+          </div>
+          <div id="drift-loaded" style="display:none;margin-top:6px;"></div>
+        </div>
+        <button class="btn btn-primary" onclick="runDrift()" style="align-self:flex-start;">⚠️ Detect drift</button>
+        <div id="drift-empty" class="empty-state"><p>Load the original file (Step 1) and a new version above, then click Detect drift.</p></div>
+        <div id="drift-result" class="diff-result" style="display:none;"></div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+let sheetData=[], columns=[], columnTypes={}, selectedColumns=new Set();
+let aiSelectedColumns=new Set(), generatedTests=[], customTests=[], contractYaml='', workbooks=null;
+let dqxCode='', diffA=null, diffB=null, driftNewColumns=null, driftNewTypes=null;
+let allTests=()=>[...generatedTests,...customTests];
+
+const fileInput=document.getElementById('file-input');
+const uploadZone=document.getElementById('upload-zone');
+uploadZone.addEventListener('dragover',e=>{e.preventDefault();uploadZone.classList.add('drag-over');});
+uploadZone.addEventListener('dragleave',()=>uploadZone.classList.remove('drag-over'));
+uploadZone.addEventListener('drop',e=>{e.preventDefault();uploadZone.classList.remove('drag-over');const f=e.dataTransfer.files[0];if(f)handleFile(f);});
+fileInput.addEventListener('change',e=>{if(e.target.files[0])handleFile(e.target.files[0]);});
+
+function handleFile(file){
+  const reader=new FileReader();
+  reader.onload=e=>{
+    try{
+      const data=new Uint8Array(e.target.result);
+      workbooks=XLSX.read(data,{type:'array'});
+      const ss=document.getElementById('sheet-select');
+      ss.innerHTML=workbooks.SheetNames.map(n=>`<option value="${n}">${n}</option>`).join('');
+      document.getElementById('sheet-select-row').style.display=workbooks.SheetNames.length>1?'block':'none';
+      ss.onchange=()=>loadSheet(ss.value);
+      loadSheet(workbooks.SheetNames[0]);
+      document.getElementById('upload-zone').style.display='none';
+      document.getElementById('file-loaded').style.display='flex';
+      document.getElementById('file-loaded').innerHTML=`<span class="file-icon">📗</span><div class="file-info"><div class="file-name">${file.name}</div><div class="file-meta">${(file.size/1024).toFixed(1)} KB</div></div><button class="btn-icon" onclick="resetFile()">✕</button>`;
+      document.getElementById('meta-name').value=file.name.replace(/\.[^.]+$/,'').toLowerCase().replace(/\s+/g,'_');
+      document.getElementById('contract-filename').textContent=document.getElementById('meta-name').value+'.yaml';
+      markStep(1,true);
+      showToast('File loaded','success');
+    }catch(err){showToast('Could not read file: '+err.message,'error');}
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function loadSheet(name){
+  const ws=workbooks.Sheets[name];
+  const json=XLSX.utils.sheet_to_json(ws,{header:1});
+  if(!json.length)return;
+  const headers=json[0].map(h=>String(h||'').trim()).filter(Boolean);
+  const rows=json.slice(1);
+  sheetData=rows; columns=headers; columnTypes={};
+  headers.forEach((h,i)=>{const vals=rows.map(r=>r[i]).filter(v=>v!=null&&v!=='');columnTypes[h]=inferType(vals);});
+  renderColumns(); renderDataPreview(headers,rows); renderAIColDropdown();
+}
+
+function inferType(vals){
+  if(!vals.length)return'string';
+  const s=vals.slice(0,50);
+  if(s.every(v=>typeof v==='number'&&Number.isInteger(v)))return'integer';
+  if(s.every(v=>typeof v==='number'))return'float';
+  if(s.every(v=>typeof v==='boolean'))return'boolean';
+  if(s.every(v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}/.test(v)))return'timestamp';
+  if(s.every(v=>typeof v==='string'&&/^[\w.+-]+@[\w-]+\.\w+$/.test(v)))return'string';
+  return'string';
+}
+
+function renderColumns(){
+  document.getElementById('columns-empty').style.display='none';
+  document.getElementById('columns-loaded').style.display='block';
+  selectedColumns=new Set(columns);
+  document.getElementById('columns-list').innerHTML=columns.map(col=>`
+    <div class="col-item selected" id="col-item-${esc(col)}" onclick="toggleCol('${esc(col)}')">
+      <input type="checkbox" checked id="col-cb-${esc(col)}" />
+      <span class="col-name">${col}</span>
+      <span class="col-type">${columnTypes[col]||'string'}</span>
+    </div>`).join('');
+  markStep(3,true);
+}
+
+function toggleCol(col){
+  const item=document.getElementById('col-item-'+col),cb=document.getElementById('col-cb-'+col);
+  if(selectedColumns.has(col)){selectedColumns.delete(col);item.classList.remove('selected');cb.checked=false;}
+  else{selectedColumns.add(col);item.classList.add('selected');cb.checked=true;}
+}
+
+function selectAllCols(val){
+  columns.forEach(col=>{
+    const item=document.getElementById('col-item-'+col),cb=document.getElementById('col-cb-'+col);
+    if(item&&cb){cb.checked=val;item.classList.toggle('selected',val);if(val)selectedColumns.add(col);else selectedColumns.delete(col);}
+  });
+}
+
+function renderDataPreview(headers,rows){
+  document.getElementById('preview-empty').style.display='none';
+  document.getElementById('preview-output').style.display='block';
+  document.getElementById('data-table-container').innerHTML=`
+    <table class="data-table">
+      <thead><tr>${headers.map(h=>`<th>${h}</th>`).join('')}</tr></thead>
+      <tbody>${rows.slice(0,50).map(row=>`<tr>${headers.map((_,i)=>`<td title="${row[i]??''}">${row[i]??''}</td>`).join('')}</tr>`).join('')}</tbody>
+    </table>`;
+}
+
+function renderAIColDropdown(){
+  const dd=document.getElementById('ai-col-dropdown');
+  dd.disabled=false;
+  dd.innerHTML='<option value="">Add a column...</option>'+columns.map(c=>`<option value="${c}">${c}</option>`).join('');
+}
+
+function addAICol(){const dd=document.getElementById('ai-col-dropdown');const col=dd.value;if(!col||aiSelectedColumns.has(col))return;aiSelectedColumns.add(col);dd.value='';renderAIChips();}
+function addAllAICols(){columns.forEach(c=>aiSelectedColumns.add(c));renderAIChips();}
+function removeAICol(col){aiSelectedColumns.delete(col);renderAIChips();}
+function renderAIChips(){
+  const c=document.getElementById('ai-selected-chips');
+  if(!aiSelectedColumns.size){c.innerHTML='<span style="color:var(--text-dim);font-size:12px;align-self:center;">No columns selected</span>';return;}
+  c.innerHTML=[...aiSelectedColumns].map(c=>`<span class="chip" onclick="removeAICol('${esc(c)}')">${c} <span class="chip-x">✕</span></span>`).join('');
+}
+
+function resetFile(){
+  document.getElementById('upload-zone').style.display='block';
+  document.getElementById('file-loaded').style.display='none';
+  document.getElementById('sheet-select-row').style.display='none';
+  document.getElementById('columns-empty').style.display='block';
+  document.getElementById('columns-loaded').style.display='none';
+  document.getElementById('preview-empty').style.display='block';
+  document.getElementById('preview-output').style.display='none';
+  sheetData=[];columns=[];selectedColumns.clear();aiSelectedColumns.clear();workbooks=null;
+  document.getElementById('file-input').value='';
+  renderAIChips();markStep(1,false);markStep(3,false);
+}
+
+function toggleKeyVisibility(){const i=document.getElementById('ai-key');i.type=i.type==='password'?'text':'password';}
+
+function getAIConfig(){
+  return{key:document.getElementById('ai-key').value.trim(),endpoint:document.getElementById('ai-endpoint').value.trim(),model:document.getElementById('ai-model').value.trim()};
+}
+
+async function callWorkforceAI(key,endpoint,messages,maxTokens=2048){
+  const model=document.getElementById('ai-model').value.trim();
+  const payload={model,max_tokens:maxTokens,temperature:0,messages};
+  let r, rawText;
+  try {
+    r=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+key},body:JSON.stringify(payload)});
+    rawText=await r.text();
+  } catch(fetchErr) {
+    throw new Error('Network error: '+fetchErr.message);
+  }
+  let d;
+  try { d=JSON.parse(rawText); } catch(e) { throw new Error('Non-JSON response (HTTP '+r.status+'): '+rawText.slice(0,200)); }
+  if(!r.ok || d.error) throw new Error('API error (HTTP '+r.status+'): '+(d.error?.message||d.error||d.detail||rawText.slice(0,300)));
+  return{content:[{text:d.choices?.[0]?.message?.content||''}]};
+}
+
+async function testAIConnection(){
+  const{key,endpoint}=getAIConfig();
+  if(!key){showToast('Enter your PAT token','error');return;}
+  const status=document.getElementById('key-status');
+  status.innerHTML='<span>Testing...</span>';status.className='key-status';
+  try{
+    const res=await callWorkforceAI(key,endpoint,[{role:'system',content:'You are a helpful assistant.'},{role:'user',content:'Say the word ok and nothing else.'}],512);
+    setAIConnected(true);status.innerHTML='✓ Connected';status.className='key-status ok';
+    markStep(4,true);showToast('Workforce AI connected','success');
+  }catch(e){
+    setAIConnected(false);status.innerHTML='✕ '+e.message;status.className='key-status err';
+    showToast('Connection failed: '+e.message,'error');
+  }
+}
+
+function setAIConnected(ok){
+  document.getElementById('ai-status-dot').style.background=ok?'var(--success)':'var(--text-dim)';
+  document.getElementById('ai-status-label').textContent=ok?'Workforce AI connected':'Workforce AI disconnected';
+}
+
+function generateContract(){
+  const name=document.getElementById('meta-name').value.trim()||'my_dataset';
+  const desc=document.getElementById('meta-desc').value.trim()||'No description provided.';
+  const version=document.getElementById('meta-version').value.trim()||'1.0.0';
+  const status=document.getElementById('meta-status').value;
+  const owner=document.getElementById('meta-owner').value.trim()||'team@company.com';
+  const domain=document.getElementById('meta-domain').value.trim()||'general';
+  const freq=document.getElementById('sla-frequency').value;
+  const freshness=document.getElementById('sla-freshness').value;
+  const latency=document.getElementById('sla-latency').value.trim();
+  const availability=document.getElementById('sla-availability').value.trim();
+  const retention=document.getElementById('sla-retention').value;
+  const now=new Date().toISOString().split('T')[0];
+  const selectedCols=columns.filter(c=>selectedColumns.has(c));
+  if(!selectedCols.length){showToast('Select at least one column','error');return;}
+
+  const schemaFields=selectedCols.map(col=>{
+    const type=columnTypes[col]||'string';
+    const idx=columns.indexOf(col);
+    const vals=sheetData.map(r=>r[idx]).filter(v=>v!=null&&v!=='');
+    const nullable=vals.length<sheetData.length;
+    const isUnique=new Set(vals.map(String)).size===vals.length;
+    const baseType=type.split(' ')[0];
+    let f=`      - name: ${col}\n        dataType: ${baseType}\n        nullable: ${nullable}`;
+    if(isUnique&&vals.length)f+=`\n        unique: true`;
+    if(type==='integer'||type==='float'){const nums=vals.filter(v=>typeof v==='number');if(nums.length){f+=`\n        minimum: ${Math.min(...nums)}`;f+=`\n        maximum: ${Math.max(...nums)}`;}}
+    f+=`\n        description: "Column ${col} of type ${baseType}"`;
+    return f;
+  }).join('\n');
+
+  contractYaml=`# Open Data Contract Standard (ODCS) v3.0
+# Generated: ${now}
+
+apiVersion: v3.0.0
+kind: DataContract
+id: ${name}-contract
+name: ${name}
+version: ${version}
+status: ${status}
+description: "${desc}"
+
+owner:
+  email: ${owner}
+  domain: ${domain}
+
+lifecycle:
+  createdAt: "${now}"
+  lastModified: "${now}"
+
+sla:
+  updateFrequency: ${freq}
+  freshness: ${freshness}
+  latency: "${latency}"
+  availability: "${availability}"
+  retention: ${retention}
+
+schema:
+  name: ${name}
+  properties:
+${schemaFields}
+
+quality:
+  checks: []
+
+terms:
+  usage: "Internal use only"
+  limitations: "Do not share without approval"
+  billing: "Free"
+  noticePeriod: "P3M"
+
+links:
+  dataAsset: "https://your-catalog.com/${name}"
+  documentation: "https://your-wiki.com/${name}"
+`;
+
+  document.getElementById('contract-empty').style.display='none';
+  const o=document.getElementById('contract-output');o.style.display='flex';
+  document.getElementById('contract-filename').textContent=name+'.yaml';
+  document.getElementById('contract-code').innerHTML=highlightYaml(contractYaml);
+  switchTab('contract');markStep(2,true);
+  showToast('Contract generated','success');
+}
+
+function highlightYaml(yaml){
+  return yaml.split('\n').map(line=>{
+    if(line.trim().startsWith('#'))return`<span class="yaml-comment">${line}</span>`;
+    return line
+      .replace(/^(\s*)([\w-]+)(:)/gm,'$1<span class="yaml-key">$2</span>$3')
+      .replace(/:\s*"([^"]*)"/, ': <span class="yaml-string">"$1"</span>')
+      .replace(/:\s*(\d+\.?\d*)\s*$/, ': <span class="yaml-number">$1</span>')
+      .replace(/:\s*(true|false)\s*$/, ': <span class="yaml-bool">$1</span>');
+  }).join('\n');
+}
+
+function copyContract(){if(!contractYaml){showToast('Generate a contract first','error');return;}navigator.clipboard.writeText(contractYaml).then(()=>showToast('Copied','success'));}
+function downloadContract(){
+  if(!contractYaml){showToast('Generate a contract first','error');return;}
+  const name=document.getElementById('meta-name').value.trim()||'contract';
+  const blob=new Blob([contractYaml],{type:'text/yaml'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name+'.yaml';a.click();
+}
+
+// ── DQX PYTHON EXPORT ─────────────────────────────────────
+function generateDQX(){
+  const name=document.getElementById('meta-name').value.trim()||'dataset';
+  const tests=allTests();
+  const selectedCols=columns.filter(c=>selectedColumns.has(c));
+
+  const colInfo=selectedCols.map(col=>{
+    const type=columnTypes[col]||'string';
+    const idx=columns.indexOf(col);
+    const vals=sheetData.map(r=>r[idx]).filter(v=>v!=null&&v!=='');
+    const nullable=vals.length<sheetData.length;
+    const isUnique=new Set(vals.map(String)).size===vals.length;
+    return{col,type,nullable,isUnique};
+  });
+
+  const sla_freshness=document.getElementById('sla-freshness').value;
+
+  let py=`# ============================================================
+# DQX Data Quality Checks — ${name}
+# Generated: ${new Date().toISOString().split('T')[0]}
+# Open Data Contract Standard v3.0
+# ============================================================
+
+# %pip install databricks-labs-dqx
+# dbutils.library.restartPython()
+
+from databricks.labs.dqx.col_functions import (
+    is_not_null, is_not_empty, is_unique, is_in_range,
+    is_positive, is_not_negative, regex_match, is_in_list
+)
+from databricks.labs.dqx.engine import DQEngine, DQColRule, DQColSetRule
+from pyspark.sql import SparkSession
+
+spark = SparkSession.builder.appName("dqx_${name}").getOrCreate()
+
+# ── Load your table ──────────────────────────────────────────
+df = spark.table("your_catalog.your_schema.${name}")
+
+# ── Schema-inferred checks ───────────────────────────────────
+schema_checks = [
+`;
+
+  colInfo.forEach(({col,type,nullable,isUnique})=>{
+    if(!nullable) py+=`    DQColRule(criticality="error", check=is_not_null("${col}")),\n`;
+    if(isUnique)  py+=`    DQColRule(criticality="error", check=is_unique("${col}")),\n`;
+    if(type==='integer'||type==='float') py+=`    DQColRule(criticality="warn",  check=is_not_negative("${col}")),\n`;
+    if(type==='timestamp') py+=`    # Freshness check for ${col} — SLA: ${sla_freshness}\n    # DQColRule(criticality="warn", check=...),\n`;
+  });
+
+  py+=`]\n`;
+
+  if(tests.length){
+    py+=`\n# ── AI-generated & custom checks ────────────────────────────\nai_checks = [\n`;
+    tests.forEach(t=>{
+      py+=`    # ${t.description}\n    DQColRule(criticality="${t.severity}", check=${t.dqx_code.replace(/^DQColRule\([^,]+,\s*check=/,'').replace(/\)$/,'')}),\n`;
+    });
+    py+=`]\n\nall_checks = schema_checks + ai_checks\n`;
+  } else {
+    py+=`\nall_checks = schema_checks\n`;
+  }
+
+  py+=`
+# ── Run validation ───────────────────────────────────────────
+engine = DQEngine(spark)
+valid_df, quarantine_df = engine.apply_checks_and_split(df, all_checks)
+
+# ── Write results ────────────────────────────────────────────
+valid_df.write.format("delta").mode("overwrite").saveAsTable(
+    "your_catalog.your_schema.${name}_validated"
+)
+quarantine_df.write.format("delta").mode("overwrite").saveAsTable(
+    "your_catalog.your_schema.${name}_quarantine"
+)
+
+print(f"✓ Valid rows:      {valid_df.count()}")
+print(f"✗ Quarantined rows: {quarantine_df.count()}")
+`;
+
+  dqxCode=py;
+  document.getElementById('dqx-empty').style.display='none';
+  const o=document.getElementById('dqx-output');o.style.display='flex';
+  document.getElementById('dqx-filename').textContent=`dqx_${name}.py`;
+  document.getElementById('dqx-code').innerHTML=highlightPython(py);
+}
+
+function highlightPython(code){
+  return code
+    .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+    .split('\n').map(line=>{
+      if(line.trim().startsWith('#'))return`<span class="py-comment">${line}</span>`;
+      return line
+        .replace(/\b(from|import|def|class|return|if|else|for|in|and|or|not|True|False|None|with|as|print)\b/g,'<span class="py-kw">$1</span>')
+        .replace(/\b(DQEngine|DQColRule|DQColSetRule|SparkSession|spark|engine)\b/g,'<span class="py-fn">$1</span>')
+        .replace(/"([^"]*)"/g,'"<span class="py-str">$1</span>"')
+        .replace(/\b(\d+)\b/g,'<span class="py-num">$1</span>');
+    }).join('\n');
+}
+
+function copyDQX(){if(!dqxCode){showToast('Generate DQX export first','error');return;}navigator.clipboard.writeText(dqxCode).then(()=>showToast('Python copied','success'));}
+function downloadDQX(){
+  if(!dqxCode){showToast('Generate DQX export first','error');return;}
+  const name=document.getElementById('meta-name').value.trim()||'dataset';
+  const blob=new Blob([dqxCode],{type:'text/plain'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`dqx_${name}.py`;a.click();
+}
+
+// ── AI TESTS ──────────────────────────────────────────────
+async function generateAITests(){
+  if(!aiSelectedColumns.size){showToast('Select at least one column','error');return;}
+  const{key,endpoint}=getAIConfig();
+  if(!key){showToast('Enter your PAT token first','error');return;}
+  document.getElementById('ai-tests-loading').style.display='block';
+  document.getElementById('ai-tests-output').innerHTML='';
+  document.getElementById('gen-ai-btn').disabled=true;
+
+  const colInfo=[...aiSelectedColumns].map(c=>{
+    const idx=columns.indexOf(c);
+    const vals=sheetData.map(r=>r[idx]).filter(v=>v!=null&&v!=='');
+    const nums=(columnTypes[c]==='integer'||columnTypes[c]==='float')?vals.filter(v=>typeof v==='number'):[];
+    return{name:c,type:columnTypes[c]||'string',nullable:vals.length<sheetData.length,unique:new Set(vals.map(String)).size===vals.length,sample:vals.slice(0,3),min:nums.length?Math.min(...nums):null,max:nums.length?Math.max(...nums):null};
+  });
+
+  const prompt=`You are a data quality expert. Generate exactly 10 DQX data quality checks for this dataset.
+Dataset: ${document.getElementById('meta-name').value||'dataset'}
+Columns: ${colInfo.map(c=>`${c.name}(${c.type},nullable:${c.nullable},unique:${c.unique}${c.min!=null?`,min:${c.min},max:${c.max}`:''},sample:${c.sample.join(',')})`).join('; ')}
+Return ONLY a JSON array, no markdown, exactly 10 objects:
+[{"name":"test_name","description":"plain English description","severity":"error"|"warn","column":"col_name or null","dqx_code":"is_not_null('col')"}]
+Use: is_not_null, is_not_empty, is_unique, is_in_range, is_positive, is_not_negative, regex_match, is_in_list. Mix severities.`;
+
+  try{
+    const res=await callWorkforceAI(key,endpoint,[{role:'user',content:prompt}],2048);
+    const tests=JSON.parse(res.content[0].text.trim().replace(/```json|```/g,'').trim());
+    generatedTests=tests;
+    renderTests(tests,'ai-tests-output');
+    showToast('10 tests generated','success');
+  }catch(e){
+    document.getElementById('ai-tests-output').innerHTML=`<div class="empty-state"><p style="color:var(--danger);">Error: ${e.message}</p></div>`;
+    showToast('Failed: '+e.message,'error');
+  }finally{
+    document.getElementById('ai-tests-loading').style.display='none';
+    document.getElementById('gen-ai-btn').disabled=false;
+  }
+}
+
+async function generateCustomTest(){
+  const prompt=document.getElementById('custom-prompt').value.trim();
+  if(!prompt){showToast('Describe the test','error');return;}
+  const{key,endpoint}=getAIConfig();
+  if(!key){showToast('Enter your PAT token first','error');return;}
+  document.getElementById('custom-test-loading').style.display='block';
+  const colCtx=columns.length?`Available columns: ${columns.map(c=>`${c}(${columnTypes[c]||'string'})`).join(', ')}`:'';
+  const sys=`You are a DQX expert. Return ONLY a JSON object, no markdown:
+{"name":"test_name","description":"description","severity":"error"|"warn","column":"col or null","dqx_code":"dqx function call"}
+${colCtx}
+Use: is_not_null, is_not_empty, is_unique, is_in_range, is_positive, regex_match, is_in_list.`;
+  try{
+    const res=await callWorkforceAI(key,endpoint,[{role:'user',content:sys+'\n\nTest: '+prompt}],512);
+    const test=JSON.parse(res.content[0].text.trim().replace(/```json|```/g,'').trim());
+    customTests.unshift(test);
+    document.getElementById('custom-prompt').value='';
+    renderTests(customTests,'custom-tests-output');
+    showToast('Test generated','success');
+  }catch(e){showToast('Failed: '+e.message,'error');}
+  finally{document.getElementById('custom-test-loading').style.display='none';}
+}
+
+function renderTests(tests,containerId){
+  document.getElementById(containerId).innerHTML=tests.map((t,i)=>`
+    <div class="test-card">
+      <div class="test-card-header">
+        <div class="test-num">${i+1}</div>
+        <span class="test-name">${t.name}</span>
+        <span class="test-severity sev-${t.severity==='error'?'error':'warn'}">${t.severity}</span>
+        <button class="add-test-btn" onclick="addTestToContract(${i},'${containerId}')">+ Add to contract</button>
+      </div>
+      <div class="test-card-body">
+        <div class="test-desc">${t.description}${t.column?` — <strong>${t.column}</strong>`:''}</div>
+        <div class="test-code">${t.dqx_code}</div>
+      </div>
+    </div>`).join('');
+}
+
+function addTestToContract(idx,containerId){
+  const tests=containerId==='ai-tests-output'?generatedTests:customTests;
+  const t=tests[idx];
+  if(!contractYaml){showToast('Generate a contract first','error');return;}
+
+  // Duplicate check — by name, dqx code, or same column+function combo
+  const nameExists = contractYaml.includes('name: '+t.name);
+  const dqxNorm = s => s.replace(/['"]/g,'').replace(/\s+/g,'').toLowerCase();
+  const dqxExists = contractYaml.split('dqx:').slice(1).some(chunk => {
+    const existing = chunk.split('\n')[0].trim().replace(/^"|"$/g,'');
+    return dqxNorm(existing) === dqxNorm(t.dqx_code);
+  });
+  // Same function + same column = semantic duplicate
+  const fnMatch = t.dqx_code.match(/^(\w+)\s*[\(('"]*(\w+)/);
+  const fnName = fnMatch ? fnMatch[1].toLowerCase() : '';
+  const colName = fnMatch ? fnMatch[2].toLowerCase() : '';
+  const semanticDupe = fnName && colName && contractYaml.split('- name:').slice(1).some(block => {
+    const blockFn = (block.match(/dqx:.*?(\w+)\s*[\(('"]*(\w+)/) || [])[1]?.toLowerCase() || '';
+    const blockCol = (block.match(/column:\s*(\w+)/) || [])[1]?.toLowerCase() || '';
+    return blockFn === fnName && blockCol === colName;
+  });
+  if(nameExists||dqxExists||semanticDupe){
+    showToast('Rule already in contract','warning');
+    // Flash the button to give visual feedback
+    const btns=document.querySelectorAll('.add-test-btn');
+    const btn=btns[idx];
+    if(btn){btn.textContent='⚠ Already added';btn.style.background='var(--warning-dim)';btn.style.color='var(--warning)';btn.style.borderColor='rgba(243,156,18,.3)';setTimeout(()=>{btn.textContent='+ Add to contract';btn.style.background='';btn.style.color='';btn.style.borderColor='';},2000);}
+    return;
+  }
+
+  const entry=`\n  - name: ${t.name}\n    criticality: ${t.severity}\n    column: ${t.column||'null'}\n    description: "${t.description}"\n    dqx: "${t.dqx_code.replace(/"/g,"'")}"`;
+  if(contractYaml.includes('checks: []'))contractYaml=contractYaml.replace('checks: []','checks:'+entry);
+  else contractYaml=contractYaml.replace(/checks:\n([\s\S]*?)(\n\nterms)/,(m,c,r)=>`checks:\n${c}${entry}${r}`);
+  document.getElementById('contract-code').innerHTML=highlightYaml(contractYaml);
+
+  // Mark button as added
+  const btn=document.querySelectorAll('.add-test-btn')[idx];
+  if(btn){btn.textContent='✓ Added';btn.style.background='var(--success-dim)';btn.style.color='var(--success)';btn.style.borderColor='rgba(46,204,113,.2)';btn.disabled=true;}
+
+  showToast('Test added to contract','success');switchTab('contract');
+}
+
+// ── VERSION DIFF ──────────────────────────────────────────
+function loadDiffFile(side, input){
+  const file=input.files[0];if(!file)return;
+  const reader=new FileReader();
+  reader.onload=e=>{
+    const text=e.target.result;
+    if(side==='a')diffA=text;else diffB=text;
+    const el=document.getElementById('diff-loaded-'+side);
+    el.style.display='block';
+    el.innerHTML=`<div class="diff-loaded">✓ ${file.name}</div>`;
+  };
+  reader.readAsText(file);
+}
+
+function parseContractColumns(yaml){
+  const cols={};
+  const matches=[...yaml.matchAll(/^\s*-\s*name:\s*(.+)$/gm)];
+  matches.forEach(m=>{
+    const colName=m[1].trim();
+    const pos=m.index;
+    const block=yaml.slice(pos,pos+400);
+    const typeM=block.match(/dataType:\s*(.+)/);
+    const nullM=block.match(/nullable:\s*(.+)/);
+    const uniqM=block.match(/unique:\s*(.+)/);
+    const minM=block.match(/minimum:\s*(.+)/);
+    const maxM=block.match(/maximum:\s*(.+)/);
+    cols[colName]={dataType:(typeM?typeM[1].trim():'unknown'),nullable:(nullM?nullM[1].trim():'unknown'),unique:(uniqM?uniqM[1].trim():null),minimum:(minM?minM[1].trim():null),maximum:(maxM?maxM[1].trim():null)};
+  });
+  return cols;
+}
+
+function runDiff(){
+  if(!diffA||!diffB){showToast('Upload both contract files','error');return;}
+  const colsA=parseContractColumns(diffA);
+  const colsB=parseContractColumns(diffB);
+  const allCols=new Set([...Object.keys(colsA),...Object.keys(colsB)]);
+  const rows=[];
+
+  allCols.forEach(col=>{
+    const a=colsA[col],b=colsB[col];
+    if(!a){rows.push({status:'added',col,detail:`New column added — type: ${b.dataType}`});}
+    else if(!b){rows.push({status:'removed',col,detail:'Column removed'});}
+    else{
+      const diffs=[];
+      if(a.dataType!==b.dataType)diffs.push(`type: ${a.dataType} → ${b.dataType}`);
+      if(a.nullable!==b.nullable)diffs.push(`nullable: ${a.nullable} → ${b.nullable}`);
+      if(a.unique!==b.unique&&(a.unique||b.unique))diffs.push(`unique: ${a.unique||'—'} → ${b.unique||'—'}`);
+      if(diffs.length)rows.push({status:'changed',col,detail:diffs.join(' | ')});
+      else rows.push({status:'unchanged',col,detail:'No changes'});
+    }
+  });
+
+  const summary={added:rows.filter(r=>r.status==='added').length,removed:rows.filter(r=>r.status==='removed').length,changed:rows.filter(r=>r.status==='changed').length,unchanged:rows.filter(r=>r.status==='unchanged').length};
+
+  document.getElementById('diff-empty').style.display='none';
+  const res=document.getElementById('diff-result');res.style.display='flex';
+  res.innerHTML=`
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
+      <span style="font-size:12px;padding:4px 10px;border-radius:4px;background:var(--success-dim);color:var(--success);font-weight:600;">+${summary.added} added</span>
+      <span style="font-size:12px;padding:4px 10px;border-radius:4px;background:var(--danger-dim);color:var(--danger);font-weight:600;">−${summary.removed} removed</span>
+      <span style="font-size:12px;padding:4px 10px;border-radius:4px;background:var(--warning-dim);color:var(--warning);font-weight:600;">~ ${summary.changed} changed</span>
+      <span style="font-size:12px;padding:4px 10px;border-radius:4px;background:var(--bg-card);color:var(--text-muted);font-weight:600;">${summary.unchanged} unchanged</span>
+    </div>
+    ${rows.filter(r=>r.status!=='unchanged').concat(rows.filter(r=>r.status==='unchanged')).map(r=>`
+    <div class="diff-row ${r.status}">
+      <span class="diff-badge ${r.status}">${r.status.toUpperCase()}</span>
+      <span class="diff-col-name">${r.col}</span>
+      <span class="diff-detail">${r.detail}</span>
+    </div>`).join('')}`;
+}
+
+// ── SCHEMA DRIFT ──────────────────────────────────────────
+function loadDriftFile(input){
+  const file=input.files[0];if(!file)return;
+  const reader=new FileReader();
+  reader.onload=e=>{
+    try{
+      const data=new Uint8Array(e.target.result);
+      const wb=XLSX.read(data,{type:'array'});
+      const ws=wb.Sheets[wb.SheetNames[0]];
+      const json=XLSX.utils.sheet_to_json(ws,{header:1});
+      const headers=json[0].map(h=>String(h||'').trim()).filter(Boolean);
+      const rows=json.slice(1);
+      driftNewColumns=headers;
+      driftNewTypes={};
+      headers.forEach((h,i)=>{const vals=rows.map(r=>r[i]).filter(v=>v!=null&&v!=='');driftNewTypes[h]=inferType(vals);});
+      document.getElementById('drift-loaded').style.display='block';
+      document.getElementById('drift-loaded').innerHTML=`<div class="diff-loaded">✓ ${file.name} — ${headers.length} columns</div>`;
+      showToast('New file loaded','success');
+    }catch(e){showToast('Could not read file: '+e.message,'error');}
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function runDrift(){
+  if(!columns.length){showToast('Load original file first (Step 1)','error');return;}
+  if(!driftNewColumns){showToast('Upload a new version file above','error');return;}
+
+  const origSet=new Set(columns),newSet=new Set(driftNewColumns);
+  const allCols=new Set([...columns,...driftNewColumns]);
+  const rows=[];
+
+  allCols.forEach(col=>{
+    const inOrig=origSet.has(col),inNew=newSet.has(col);
+    if(!inOrig){rows.push({status:'added',col,detail:`New column — type: ${driftNewTypes[col]||'unknown'}`});}
+    else if(!inNew){rows.push({status:'removed',col,detail:'Column dropped from new file'});}
+    else{
+      const oldType=columnTypes[col]||'string',newType=driftNewTypes[col]||'string';
+      if(oldType!==newType)rows.push({status:'changed',col,detail:`Type changed: ${oldType} → ${newType}`});
+      else rows.push({status:'unchanged',col,detail:`${oldType} — no change`});
+    }
+  });
+
+  const breaking=rows.filter(r=>r.status==='removed'||r.status==='changed');
+  const summary={added:rows.filter(r=>r.status==='added').length,removed:rows.filter(r=>r.status==='removed').length,changed:rows.filter(r=>r.status==='changed').length,unchanged:rows.filter(r=>r.status==='unchanged').length};
+
+  document.getElementById('drift-empty').style.display='none';
+  const res=document.getElementById('drift-result');res.style.display='flex';
+  res.innerHTML=`
+    ${breaking.length?`<div style="padding:10px 14px;background:var(--danger-dim);border:1px solid rgba(231,76,60,.3);border-radius:8px;font-size:12px;color:var(--danger);font-weight:600;">⚠️ ${breaking.length} breaking change${breaking.length>1?'s':''} detected — downstream pipelines may be affected</div>`:'<div style="padding:10px 14px;background:var(--success-dim);border:1px solid rgba(46,204,113,.25);border-radius:8px;font-size:12px;color:var(--success);font-weight:600;">✓ No breaking changes detected</div>'}
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+      <span style="font-size:12px;padding:4px 10px;border-radius:4px;background:var(--success-dim);color:var(--success);font-weight:600;">+${summary.added} added</span>
+      <span style="font-size:12px;padding:4px 10px;border-radius:4px;background:var(--danger-dim);color:var(--danger);font-weight:600;">−${summary.removed} removed</span>
+      <span style="font-size:12px;padding:4px 10px;border-radius:4px;background:var(--warning-dim);color:var(--warning);font-weight:600;">~ ${summary.changed} changed</span>
+      <span style="font-size:12px;padding:4px 10px;border-radius:4px;background:var(--bg-card);color:var(--text-muted);font-weight:600;">${summary.unchanged} unchanged</span>
+    </div>
+    ${rows.filter(r=>r.status!=='unchanged').concat(rows.filter(r=>r.status==='unchanged')).map(r=>`
+    <div class="diff-row ${r.status}">
+      <span class="diff-badge ${r.status}">${r.status.toUpperCase()}</span>
+      <span class="diff-col-name">${r.col}</span>
+      <span class="diff-detail">${r.detail}</span>
+    </div>`).join('')}`;
+}
+
+function switchTab(name){
+  const ids=['contract','preview','ai-tests','custom-tests','dqx-export','diff','drift'];
+  document.querySelectorAll('.tab').forEach((t,i)=>t.classList.toggle('active',ids[i]===name));
+  document.querySelectorAll('.tab-content').forEach(c=>c.classList.remove('active'));
+  document.getElementById('tab-'+name).classList.add('active');
+}
+
+function markStep(n,done){
+  const ids=[null,'step1-num','step2-num','step3-num','step4-num'];
+  const el=n<=4?document.getElementById(ids[n]):null;
+  if(el){el.className='step-num'+(done?' done':'');el.textContent=done?'✓':n;}
+}
+
+function showToast(msg,type='success'){
+  const t=document.getElementById('toast');t.textContent=msg;t.className=`toast ${type} show`;
+  setTimeout(()=>t.className='toast',2800);
+}
+
+function esc(s){return s.replace(/'/g,"\\'").replace(/"/g,'\\"');}
+
+// ── INTELLISENSE ──────────────────────────────────────────
+const DQX_FUNCTIONS=[
+  {name:'is_not_null',desc:'Column has no null values',usage:'check that {col} is never null'},
+  {name:'is_not_empty',desc:'Column has no empty strings',usage:'check that {col} is not empty'},
+  {name:'is_unique',desc:'All values are unique',usage:'ensure {col} is always unique'},
+  {name:'is_in_range',desc:'Values within min/max bounds',usage:'ensure {col} is between X and Y'},
+  {name:'is_positive',desc:'Values greater than zero',usage:'check that {col} is always positive'},
+  {name:'is_not_negative',desc:'Values zero or greater',usage:'check that {col} is not negative'},
+  {name:'regex_match',desc:'Values match a regex pattern',usage:'verify {col} matches the pattern'},
+  {name:'is_in_list',desc:'Values from an allowed set',usage:'check {col} is one of the allowed values'},
+  {name:'row_count_between',desc:'Row count within range',usage:'ensure row count is between X and Y'},
+];
+const TEST_TEMPLATES=[
+  {label:'Never null',text:'Check that {col} is never null'},
+  {label:'Always unique',text:'Ensure {col} is always unique'},
+  {label:'Positive values',text:'Verify that {col} is always positive'},
+  {label:'Value range',text:'Ensure {col} is between 0 and 100'},
+  {label:'Not empty string',text:'Check that {col} is never an empty string'},
+  {label:'Valid email format',text:'Verify that {col} matches a valid email format'},
+  {label:'Allowed values',text:'Check that {col} is one of the allowed values'},
+  {label:'No future dates',text:'Ensure {col} does not contain future dates'},
+  {label:'Row count check',text:'Ensure the table has at least 1 row'},
+];
+let isIdx=-1,isItems=[],aiTimer=null,lastAIText='';
+
+function positionDropdown(){
+  const ta=document.getElementById('custom-prompt');
+  const dd=document.getElementById('is-dropdown');
+  if(!ta||!dd)return;
+  const r=ta.getBoundingClientRect();
+  dd.style.top=(r.bottom+4)+'px';
+  dd.style.left=r.left+'px';
+  dd.style.width=r.width+'px';
+}
+
+function onPromptInput(){
+  clearTimeout(aiTimer);
+  positionDropdown();
+  buildSuggestions();
+  const txt=document.getElementById('custom-prompt').value.trim();
+  if(txt.length>8&&txt!==lastAIText) aiTimer=setTimeout(()=>fetchAISuggestions(txt),900);
+}
+
+function onPromptKeydown(e){
+  const dd=document.getElementById('is-dropdown');
+  if(!dd.classList.contains('open')){if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();generateCustomTest();}return;}
+  if(e.key==='ArrowDown'){e.preventDefault();moveFocus(1);}
+  else if(e.key==='ArrowUp'){e.preventDefault();moveFocus(-1);}
+  else if(e.key==='Enter'||e.key==='Tab'){e.preventDefault();acceptSuggestion(isIdx);}
+  else if(e.key==='Escape'){closeIS();}
+}
+
+function moveFocus(dir){
+  isIdx=Math.max(0,Math.min(isItems.length-1,isIdx+dir));
+  document.querySelectorAll('.is-item').forEach((el,i)=>el.classList.toggle('focused',i===isIdx));
+  document.querySelectorAll('.is-item')[isIdx]?.scrollIntoView({block:'nearest'});
+}
+
+function acceptSuggestion(idx){
+  const item=isItems[idx];if(!item)return;
+  const ta=document.getElementById('custom-prompt');
+  ta.value=item.t;ta.focus();
+  ta.selectionStart=ta.selectionEnd=ta.value.length;
+  closeIS();
+}
+
+function closeIS(){
+  const dd=document.getElementById('is-dropdown');
+  if(dd)dd.classList.remove('open');
+  isIdx=-1;
+}
+
+function getWord(text){const m=text.match(/[\w_-]+$/);return m?m[0]:'';}
+
+function mkItem(icon,label,desc,badge,badgeCls,insertText){
+  isItems.push({t:insertText});
+  return '<div class="is-item" onclick="acceptSuggestion('+(isItems.length-1)+')">'
+    +'<span class="is-item-icon">'+icon+'</span>'
+    +'<div class="is-item-body"><div class="is-item-label">'+label+'</div>'
+    +(desc?'<div class="is-item-desc">'+desc+'</div>':'')+'</div>'
+    +'<span class="is-item-badge '+badgeCls+'">'+badge+'</span></div>';
+}
+
+function buildSuggestions(){
+  const ta=document.getElementById('custom-prompt');
+  const dd=document.getElementById('is-dropdown');
+  if(!ta||!dd)return;
+  const text=ta.value,word=getWord(text),fl=text.toLowerCase();
+  isItems=[];let html='';
+
+  // Columns
+  if(columns.length&&word.length>=1){
+    const matches=columns.filter(c=>c.toLowerCase().includes(word.toLowerCase())).slice(0,5);
+    if(matches.length){
+      html+='<div class="is-group-label">📋 Columns</div>';
+      matches.forEach(col=>{
+        const ins=text.slice(0,text.length-word.length)+col;
+        const hi=col.replace(new RegExp(word.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'),'gi'),m=>'<mark>'+m+'</mark>');
+        html+=mkItem('🔵',hi,columnTypes[col]||'string','COL','is-badge-col',ins);
+      });
+    }
+  }
+
+  // DQX functions
+  const fnKw=['null','unique','range','positive','negative','empty','regex','pattern','format','list','count','between','valid'];
+  const hasFn=fnKw.some(k=>fl.includes(k));
+  if(word.length>=2||hasFn){
+    const matches=DQX_FUNCTIONS.filter(f=>
+      f.name.includes(word.toLowerCase())||
+      f.desc.toLowerCase().includes(word.toLowerCase())||
+      fnKw.some(k=>fl.includes(k)&&(f.name.includes(k)||f.desc.toLowerCase().includes(k)))
+    ).slice(0,4);
+    if(matches.length){
+      html+='<div class="is-group-label">⚡ DQX functions</div>';
+      matches.forEach(fn=>{
+        const col=[...aiSelectedColumns][0]||columns[0]||'column';
+        html+=mkItem('⚡',fn.name,fn.desc,'FN','is-badge-fn',fn.usage.replace('{col}',col));
+      });
+    }
+  }
+
+  // Templates
+  if(text.length<40||word.length===0){
+    const matches=TEST_TEMPLATES.filter(t=>
+      !text.trim()||t.label.toLowerCase().includes(fl)||t.text.toLowerCase().includes(fl)
+    ).slice(0,4);
+    if(matches.length){
+      html+='<div class="is-group-label">📝 Templates</div>';
+      matches.forEach(tpl=>{
+        const col=[...aiSelectedColumns][0]||columns[0]||'column';
+        const ins=tpl.text.replace('{col}',col);
+        html+=mkItem('📝',tpl.label,ins,'TPL','is-badge-tpl',ins);
+      });
+    }
+  }
+
+  if(isItems.length>0){dd.innerHTML=html;dd.classList.add('open');isIdx=-1;}
+  else closeIS();
+}
+
+async function fetchAISuggestions(text){
+  const{key,endpoint}=getAIConfig();
+  if(!key||!columns.length)return;
+  lastAIText=text;
+  const dd=document.getElementById('is-dropdown');
+  if(!dd.classList.contains('open'))return;
+  const lid='is-ai-loader';
+  if(!document.getElementById(lid))
+    dd.insertAdjacentHTML('beforeend','<div class="is-group-label">🤖 AI suggestions</div><div class="is-loading" id="'+lid+'"><div class="spinner"></div>Thinking...</div>');
+  const colCtx=columns.slice(0,15).map(c=>c+'('+(columnTypes[c]||'string')+')').join(', ');
+  const prompt='User is typing: "'+text+'"\nColumns: '+colCtx+'\nSuggest 3 plain-English DQX test completions. Return ONLY a JSON array of 3 strings, no markdown.';
+  try{
+    const res=await callWorkforceAI(key,endpoint,[{role:'user',content:prompt}],256);
+    if(text!==document.getElementById('custom-prompt').value.trim())return;
+    const sugg=JSON.parse(res.content[0].text.trim().replace(/```json|```/g,'').trim());
+    document.getElementById(lid)?.remove();
+    let aiHtml='';
+    sugg.forEach(s=>{aiHtml+=mkItem('🤖',s,'','AI','is-badge-ai',s);});
+    dd.insertAdjacentHTML('beforeend',aiHtml);
+  }catch(e){document.getElementById(lid)?.remove();}
+}
+
+window.addEventListener('scroll',()=>{if(document.getElementById('is-dropdown')?.classList.contains('open'))positionDropdown();},true);
+window.addEventListener('resize',()=>{if(document.getElementById('is-dropdown')?.classList.contains('open'))positionDropdown();});
+document.addEventListener('click',e=>{if(!e.target.closest('.is-wrap')&&!e.target.closest('.is-dropdown'))closeIS();});
+
+// ── WORKSPACE PRESET ─────────────────────────────────────
+function onWorkspaceSelect() {
+  const val = document.getElementById('db-workspace-select').value;
+  const isCustom = val === 'custom';
+  document.getElementById('db-custom-fields').style.display = isCustom ? 'block' : 'none';
+  document.getElementById('db-preset-fields').style.display = isCustom ? 'none' : 'block';
+
+}
+
+// ── SOURCE TOGGLE ─────────────────────────────────────────
+function switchSource(src) {
+  document.getElementById('src-excel').style.display      = src==='excel'      ? 'block' : 'none';
+  document.getElementById('src-databricks').style.display = src==='databricks' ? 'block' : 'none';
+  document.getElementById('src-btn-excel').classList.toggle('active',      src==='excel');
+  document.getElementById('src-btn-databricks').classList.toggle('active', src==='databricks');
+}
+
+function toggleDBPat() {
+  const i = document.getElementById('db-pat');
+  i.type = i.type === 'password' ? 'text' : 'password';
+}
+
+// ── DATABRICKS SQL EXECUTION ──────────────────────────────
+function dbConfig() {
+  const isCustom = document.getElementById('db-workspace-select')?.value === 'custom';
+  const host     = isCustom
+    ? document.getElementById('db-host-custom').value.trim().replace(/\/$/,'')
+    : document.getElementById('db-host-preset').value.trim();
+  const httpPath = isCustom
+    ? document.getElementById('db-http-path-custom').value.trim()
+    : document.getElementById('db-http-path-preset').value.trim();
+  const pat      = document.getElementById('db-pat').value.trim() || document.getElementById('ai-key').value.trim();
+  const whMatch  = httpPath.match(/warehouses\/([\w]+)/);
+  const warehouseId = whMatch ? whMatch[1] : '';
+  return { host, httpPath, pat, warehouseId };
+}
+
+function dbSetStatus(msg, type='loading') {
+  const el = document.getElementById('db-status');
+  const icons = { loading:'⏳', ok:'✓', err:'✕' };
+  el.textContent = icons[type] + ' ' + msg;
+  el.className = 'db-status ' + type;
+}
+
+async function dbRunSQL(sql) {
+  const { host, warehouseId, pat } = dbConfig();
+  if (!host || !warehouseId || !pat) throw new Error('Fill in hostname, HTTP path and PAT first');
+
+  // Submit statement
+  const submitRes = await fetch(host + '/api/2.0/sql/statements', {
+    method: 'POST',
+    headers: { 'Content-Type':'application/json', 'Authorization':'Bearer ' + pat },
+    body: JSON.stringify({ statement: sql, warehouse_id: warehouseId, wait_timeout: '30s', disposition: 'INLINE' })
+  });
+  const submitData = await submitRes.json();
+  if (submitData.error_code || submitData.message) throw new Error(submitData.message || submitData.error_code);
+
+  // If already finished inline, return results
+  if (submitData.status?.state === 'SUCCEEDED') return submitData;
+
+  // Otherwise poll
+  const stmtId = submitData.statement_id;
+  for (let i = 0; i < 30; i++) {
+    await new Promise(r => setTimeout(r, 1000));
+    const pollRes = await fetch(host + '/api/2.0/sql/statements/' + stmtId, {
+      headers: { 'Authorization': 'Bearer ' + pat }
+    });
+    const pollData = await pollRes.json();
+    if (pollData.status?.state === 'SUCCEEDED') return pollData;
+    if (pollData.status?.state === 'FAILED') throw new Error(pollData.status?.error?.message || 'Query failed');
+  }
+  throw new Error('Query timed out');
+}
+
+function dbExtractRows(data) {
+  return (data.result?.data_array || []).map(row =>
+    Object.fromEntries((data.manifest?.schema?.columns || []).map((c, i) => [c.name, row[i]]))
+  );
+}
+
+async function dbConnect() {
+  const { host, warehouseId, pat } = dbConfig();
+  if (!host)        { dbSetStatus('Enter server hostname', 'err'); return; }
+  if (!warehouseId) { dbSetStatus('Enter HTTP path', 'err'); return; }
+  if (!pat)         { dbSetStatus('Enter Databricks PAT', 'err'); return; }
+
+  document.getElementById('db-connect-btn').disabled = true;
+  dbSetStatus('Connecting...', 'loading');
+  try {
+    await dbLoadCatalogs();
+    document.getElementById('db-cascades').style.display = 'flex';
+    dbSetStatus('Connected — select a catalog', 'ok');
+    markStep(1, true);
+  } catch(e) {
+    dbSetStatus(e.message, 'err');
+    showToast('Databricks connection failed: ' + e.message, 'error');
+  } finally {
+    document.getElementById('db-connect-btn').disabled = false;
+  }
+}
+
+async function dbLoadCatalogs() {
+  dbSetStatus('Loading catalogs...', 'loading');
+  const data = await dbRunSQL('SHOW CATALOGS');
+  const rows = dbExtractRows(data);
+  const catalogs = rows.map(r => r.catalog || Object.values(r)[0]).filter(Boolean);
+  const sel = document.getElementById('db-catalog');
+  sel.innerHTML = '<option value="">Select catalog...</option>'
+    + catalogs.map(c => '<option value="' + c + '">' + c + '</option>').join('');
+  document.getElementById('db-schema').innerHTML = '<option value="">Select schema...</option>';
+  document.getElementById('db-schema').disabled = true;
+  document.getElementById('db-table').innerHTML  = '<option value="">Select table...</option>';
+  document.getElementById('db-table').disabled  = true;
+  dbSetStatus('Connected — select a catalog', 'ok');
+}
+
+async function dbLoadSchemas() {
+  const catalog = document.getElementById('db-catalog').value;
+  if (!catalog) return;
+  dbSetStatus('Loading schemas...', 'loading');
+  try {
+    const data = await dbRunSQL('SHOW SCHEMAS IN ' + catalog);
+    const rows = dbExtractRows(data);
+    const schemas = rows.map(r => r.databaseName || r.namespace || Object.values(r)[0]).filter(Boolean);
+    const sel = document.getElementById('db-schema');
+    sel.innerHTML = '<option value="">Select schema...</option>'
+      + schemas.map(s => '<option value="' + s + '">' + s + '</option>').join('');
+    sel.disabled = false;
+    document.getElementById('db-table').innerHTML = '<option value="">Select table...</option>';
+    document.getElementById('db-table').disabled  = true;
+    dbSetStatus('Select a schema', 'ok');
+  } catch(e) { dbSetStatus(e.message, 'err'); }
+}
+
+async function dbLoadTables() {
+  const catalog = document.getElementById('db-catalog').value;
+  const schema  = document.getElementById('db-schema').value;
+  if (!catalog || !schema) return;
+  dbSetStatus('Loading tables...', 'loading');
+  try {
+    const data = await dbRunSQL('SHOW TABLES IN ' + catalog + '.' + schema);
+    const rows = dbExtractRows(data);
+    const tables = rows.map(r => r.tableName || r.table_name || Object.values(r)[1] || Object.values(r)[0]).filter(Boolean);
+    const sel = document.getElementById('db-table');
+    sel.innerHTML = '<option value="">Select table...</option>'
+      + tables.map(t => '<option value="' + t + '">' + t + '</option>').join('');
+    sel.disabled = false;
+    dbSetStatus('Select a table', 'ok');
+  } catch(e) { dbSetStatus(e.message, 'err'); }
+}
+
+async function dbLoadTableSchema() {
+  const catalog = document.getElementById('db-catalog').value;
+  const schema  = document.getElementById('db-schema').value;
+  const table   = document.getElementById('db-table').value;
+  if (!catalog || !schema || !table) return;
+
+  const fullTable = catalog + '.' + schema + '.' + table;
+  dbSetStatus('Loading schema for ' + fullTable + '...', 'loading');
+  try {
+    // Get column schema
+    const descData = await dbRunSQL('DESCRIBE TABLE ' + fullTable);
+    const descRows = dbExtractRows(descData);
+    const cols = descRows
+      .filter(r => {
+        const name = r.col_name || r.column_name || Object.values(r)[0] || '';
+        return name && !name.startsWith('#') && name !== 'col_name';
+      })
+      .map(r => ({
+        name: (r.col_name || r.column_name || Object.values(r)[0] || '').trim(),
+        type: (r.data_type || r.col_type || Object.values(r)[1] || 'string').trim().toLowerCase()
+      }));
+
+    // Map Databricks types to our simple types
+    const mapType = t => {
+      if (t.startsWith('bigint')||t.startsWith('int')||t.startsWith('smallint')||t.startsWith('tinyint')) return 'integer';
+      if (t.startsWith('double')||t.startsWith('float')||t.startsWith('decimal')||t.startsWith('numeric')) return 'float';
+      if (t.startsWith('boolean')) return 'boolean';
+      if (t.startsWith('timestamp')||t.startsWith('date')) return 'timestamp';
+      return 'string';
+    };
+
+    columns = cols.map(c => c.name);
+    columnTypes = {};
+    cols.forEach(c => { columnTypes[c.name] = mapType(c.type); });
+    sheetData = []; // no row data yet
+
+    // Get 50 rows for preview
+    try {
+      const previewData = await dbRunSQL('SELECT * FROM ' + fullTable + ' LIMIT 50');
+      const previewRows = dbExtractRows(previewData);
+      sheetData = previewRows.map(row => columns.map(c => row[c] ?? ''));
+      renderDataPreview(columns, sheetData);
+    } catch(e) { /* preview optional */ }
+
+    renderColumns();
+    renderAIColDropdown();
+
+    document.getElementById('meta-name').value = table.toLowerCase();
+    document.getElementById('contract-filename').textContent = table.toLowerCase() + '.yaml';
+
+    document.getElementById('db-table-loaded').style.display = 'block';
+    document.getElementById('db-table-loaded').innerHTML =
+      '<div class="file-loaded"><span class="file-icon">🔷</span>'
+      + '<div class="file-info"><div class="file-name">' + fullTable + '</div>'
+      + '<div class="file-meta">' + columns.length + ' columns loaded</div></div></div>';
+
+    dbSetStatus(columns.length + ' columns loaded from ' + table, 'ok');
+    markStep(1, true);
+    showToast('Table schema loaded', 'success');
+  } catch(e) {
+    dbSetStatus(e.message, 'err');
+    showToast('Failed to load table: ' + e.message, 'error');
+  }
+}
+</script>
+</body>
+</html>
